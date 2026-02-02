@@ -38,8 +38,24 @@ finally {
 $RefsDir = "$PublishDir/runtimes/references"
 New-Item -ItemType Directory -Force -Path $RefsDir | Out-Null
 
-# Move all DLLs except Lampac.dll to references
-Get-ChildItem -Path $PublishDir -Filter "*.dll" | Where-Object { $_.Name -ne "Lampac.dll" } | ForEach-Object {
+# SPECIAL FIX: Handle native e_sqlite3.dll for Windows
+# Microsoft.Data.Sqlite needs this native library. usually found in runtimes/win-x64/native/
+$SqliteNative = Get-ChildItem -Path "$PublishDir/runtimes/win-x64/native" -Filter "e_sqlite3.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+if (-not $SqliteNative) {
+    # Fallback search
+    $SqliteNative = Get-ChildItem -Path "$PublishDir/runtimes" -Filter "e_sqlite3.dll" -Recurse | Select-Object -First 1
+}
+
+if ($SqliteNative) {
+    Write-Host "Found native sqlite lib: $($SqliteNative.FullName)" -ForegroundColor Cyan
+    Copy-Item $SqliteNative.FullName "$PublishDir/e_sqlite3.dll" -Force
+} else {
+    Write-Warning "e_sqlite3.dll not found in runtimes. SQLite might fail if not installed system-wide."
+}
+
+# Move all DLLs except Lampac.dll and e_sqlite3.dll to references
+Get-ChildItem -Path $PublishDir -Filter "*.dll" | Where-Object { $_.Name -ne "Lampac.dll" -and $_.Name -ne "e_sqlite3.dll" } | ForEach-Object {
     Move-Item -Path $_.FullName -Destination $RefsDir
 }
 
